@@ -115,6 +115,12 @@ if toolchain != "stock":
         if code.count(original) != 1:
             raise ValueError("Unexpected autotemp type definition")
         header.write_text(code.replace(original, "typedef struct autotemp_t {\n    autotemp_cfg_t cfg;"))
+        display = target / "src/lcd/dogm/marlinui_DOGM.cpp"
+        code = display.read_text()
+        original = 'char estr[calculateWidth(ftpl) + 3] = "\\0";'
+        if code.count(original) != 1:
+            raise ValueError("Unexpected DOGM string buffer definition")
+        display.write_text(code.replace(original, "char estr[calculateWidth(ftpl) + 3]; estr[0] = '\\0';"))
     helper = Path("build/marlin/buildroot/share/PlatformIO/scripts/ci_toolchain.py")
     shutil.copyfile(Path(__file__).with_name("toolchain.py"), helper)
     ini = Path("build/marlin/platformio.ini")

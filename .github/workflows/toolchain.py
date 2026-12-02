@@ -35,6 +35,7 @@ if selection != "stock":
         specs = Path(subprocess.check_output([tools["CC"], "-print-file-name=nano.specs"], text=True).strip())
         contents = specs.read_text()
         contents = re.sub(r"%:getenv\(GCC_EXEC_PREFIX ([^)]+)\)", lambda match: str(root / "lib" / "gcc") + "/" + match[1], contents)
+        specs.chmod(specs.stat().st_mode | 0o200)
         specs.write_text(contents)
     if clang:
         for required in (root / "bin" / "newlib-nano.cfg", root / "lib" / "clang-runtimes" / "newlib-nano"):
