@@ -1,4 +1,5 @@
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -29,6 +30,12 @@ if selection != "stock":
     for executable in set(tools.values()):
         if not Path(executable).is_file():
             raise FileNotFoundError(executable)
+    if selection == "gcc16":
+        # Resolve nano.specs paths without overriding GCC's internal program search.
+        specs = Path(subprocess.check_output([tools["CC"], "-print-file-name=nano.specs"], text=True).strip())
+        contents = specs.read_text()
+        contents = re.sub(r"%:getenv\(GCC_EXEC_PREFIX ([^)]+)\)", lambda match: str(root / "lib" / "gcc") + "/" + match[1], contents)
+        specs.write_text(contents)
     if clang:
         for required in (root / "bin" / "newlib-nano.cfg", root / "lib" / "clang-runtimes" / "newlib-nano"):
             if not required.exists():
@@ -68,9 +75,6 @@ def configure(build_env):
         return
     configured.add(id(build_env))
     build_env.Replace(**tools)
-    if selection == "gcc16":
-        # crosstool-ng nano.specs reads it; the driver left it unset in CI.
-        build_env["ENV"]["GCC_EXEC_PREFIX"] = str(root / "lib" / "gcc") + "/"
     for key in ("CCFLAGS", "CFLAGS", "CXXFLAGS", "ASFLAGS", "ASPPFLAGS", "LINKFLAGS"):
         build_env.Replace(**{key: clean_flags(build_env.Flatten(build_env.get(key, [])), key == "LINKFLAGS")})
     if clang:

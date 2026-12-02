@@ -107,6 +107,14 @@ if toolchain not in ("stock", "gcc16", "clang"):
 if toolchain != "stock":
     if version != "2.1.3":
         raise ValueError("Alternative compilers are only configured for 2.1.3")
+    if toolchain == "clang":
+        # Clang requires a tag before methods establish this type's linkage.
+        header = target / "src/module/temperature.h"
+        code = header.read_text()
+        original = "typedef struct {\n    autotemp_cfg_t cfg;"
+        if code.count(original) != 1:
+            raise ValueError("Unexpected autotemp type definition")
+        header.write_text(code.replace(original, "typedef struct autotemp_t {\n    autotemp_cfg_t cfg;"))
     helper = Path("build/marlin/buildroot/share/PlatformIO/scripts/ci_toolchain.py")
     shutil.copyfile(Path(__file__).with_name("toolchain.py"), helper)
     ini = Path("build/marlin/platformio.ini")
