@@ -100,6 +100,19 @@ if optimization == "os-lto":
     settings = settings.replace("extra_scripts      =\n", "extra_scripts      =\n  post:buildroot/share/PlatformIO/scripts/ci_lto.py\n", 1)
     ini.write_text(settings)
 
+toolchain = os.environ.get("BUILD_TOOLCHAIN", "stock")
+if toolchain not in ("stock", "gcc16", "clang"):
+    raise ValueError("Unsupported toolchain")
+if toolchain != "stock":
+    if version != "2.1.3":
+        raise ValueError("Alternative compilers are only configured for 2.1.3")
+    helper = Path("build/marlin/buildroot/share/PlatformIO/scripts/ci_toolchain.py")
+    shutil.copyfile(Path(__file__).with_name("toolchain.py"), helper)
+    ini = Path("build/marlin/platformio.ini")
+    settings = ini.read_text()
+    settings = settings.replace("  post:buildroot/share/PlatformIO/scripts/donate.py", "  post:buildroot/share/PlatformIO/scripts/donate.py\n  post:buildroot/share/PlatformIO/scripts/ci_toolchain.py", 1)
+    ini.write_text(settings)
+
 if version == "2.0.6":
     # Adapt build tooling only: PlatformIO 6 removed PackageManager.parse_pkg_uri.
     dependencies = Path("build/marlin/buildroot/share/PlatformIO/scripts/common-dependencies.py")

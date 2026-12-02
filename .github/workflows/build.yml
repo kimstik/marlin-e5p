@@ -22,8 +22,36 @@ permissions:
   contents: read
 
 jobs:
+  gcc16:
+    name: Build ARM GCC 16.2 toolchain
+    if: inputs.profile != 'baseline'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: build/toolchains/gcc16
+          key: arm-gcc16.2-ctng1.29-cortexm3-nano-v1
+      - name: Install toolchain build dependencies
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: sudo apt-get update && sudo apt-get install -y autoconf automake bison flex gawk help2man libncurses-dev libtool-bin texinfo unzip wget xz-utils
+      - name: Build toolchain
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: bash .github/workflows/gcc16.sh
+      - name: Package toolchain with permissions and symlinks
+        run: tar -cJf build/gcc16.tar.xz -C build/toolchains gcc16
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arm-gcc16-toolchain
+          path: build/gcc16.tar.xz
+          retention-days: 7
+
   build:
-    name: ${{ matrix.version }}-${{ matrix.profile }}-${{ matrix.optimization }}
+    needs: gcc16
+    if: always() && !cancelled()
+    name: ${{ matrix.version }}-${{ matrix.profile }}-${{ matrix.optimization }}-${{ matrix.toolchain }}
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     strategy:
@@ -31,9 +59,11 @@ jobs:
       max-parallel: 2
       matrix:
         optimization: [os, os-lto]
+        toolchain: [stock, gcc16, clang]
         profile: [conservative, enhanced]
         include:
           - profile: baseline
+            toolchain: stock
             optimization: os
             version: 2.0.6
             source: 92076c65601de5fdfe0facf32dd60c57aab05747
@@ -78,12 +108,34 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
 
+      - uses: actions/download-artifact@v4
+        if: matrix.toolchain == 'gcc16' && (inputs.profile == 'all' || inputs.profile == matrix.profile)
+        with:
+          name: arm-gcc16-toolchain
+          path: build/downloads
+
+      - name: Extract GCC toolchain
+        if: matrix.toolchain == 'gcc16' && (inputs.profile == 'all' || inputs.profile == matrix.profile)
+        run: mkdir -p build/toolchains && tar -xJf build/downloads/gcc16.tar.xz -C build/toolchains
+
+      - name: Install embedded LLVM
+        if: matrix.toolchain == 'clang' && (inputs.profile == 'all' || inputs.profile == matrix.profile)
+        run: |
+          mkdir -p build/downloads build/toolchains/clang
+          curl -fL --retry 3 https://github.com/arm/arm-toolchain/releases/download/release-23.1.0-ATfE/ATfE-23.1.0-Linux-x86_64.tar.xz -o build/downloads/clang.tar.xz
+          echo 'a7be511613af15151c93961ad39c8cf9ae6889a453c8b547f42f4051a416dc8e  build/downloads/clang.tar.xz' | sha256sum -c -
+          tar -xJf build/downloads/clang.tar.xz -C build/toolchains/clang --strip-components=1
+          curl -fL --retry 3 https://github.com/arm/arm-toolchain/releases/download/release-23.1.0-ATfE/ATfE-newlib-nano-overlay-23.1.0.tar.xz -o build/downloads/newlib.tar.xz
+          echo '7b3919c352a2528d990c1c12fbc8e2a8f45e6c22e50ae6230c7383dfe469036a  build/downloads/newlib.tar.xz' | sha256sum -c -
+          tar -xJf build/downloads/newlib.tar.xz -C build/toolchains/clang
+
       - name: Prepare configuration
         if: inputs.profile == 'all' || inputs.profile == matrix.profile
         env:
           MARLIN_VERSION: ${{ matrix.version }}
           BUILD_PROFILE: ${{ matrix.profile }}
           BUILD_OPTIMIZATION: ${{ matrix.optimization }}
+          BUILD_TOOLCHAIN: ${{ matrix.toolchain }}
           PROBE_PORT: ${{ inputs.probe_port }}
           PROBE_OFFSET: ${{ inputs.probe_offset }}
         run: python .github/workflows/configure.py
@@ -97,6 +149,8 @@ jobs:
       - name: Build firmware
         if: inputs.profile == 'all' || inputs.profile == matrix.profile
         env:
+          BUILD_TOOLCHAIN: ${{ matrix.toolchain }}
+          BUILD_OPTIMIZATION: ${{ matrix.optimization }}
           BUILD_ENV: ${{ matrix.environment }}
         run: |
           set -o pipefail
@@ -119,12 +173,12 @@ jobs:
           cp build/marlin/.pio/build/"$BUILD_ENV"/*.elf release/
           cp build/compile.log release/
           find build/marlin/.pio/build/"$BUILD_ENV" -maxdepth 1 -name '*.map' -exec cp {} release/ \;
-          printf '%s\n' "Marlin: $MARLIN_VERSION" "Profile: $BUILD_PROFILE" "Optimization: ${{ matrix.optimization }}" "Source: $SOURCE_COMMIT" "Configurations: $CONFIG_COMMIT" "Environment: $BUILD_ENV" "Probe port: $PROBE_PORT" "Probe offset: $PROBE_OFFSET" 'Enhanced: Input Shaping X/Y and Linear Advance compiled in; M593 frequencies and M900 K default to 0 pending calibration.' 'Upstream build, not factory Creality firmware. Verify wiring and calibrate before printing.' > release/build.txt
+          printf '%s\n' "Marlin: $MARLIN_VERSION" "Profile: $BUILD_PROFILE" "Optimization: ${{ matrix.optimization }}" "Toolchain: ${{ matrix.toolchain }}" "Source: $SOURCE_COMMIT" "Configurations: $CONFIG_COMMIT" "Environment: $BUILD_ENV" "Probe port: $PROBE_PORT" "Probe offset: $PROBE_OFFSET" 'Enhanced: Input Shaping X/Y and Linear Advance compiled in; M593 frequencies and M900 K default to 0 pending calibration.' 'Upstream build, not factory Creality firmware. Verify wiring and calibrate before printing.' > release/build.txt
           (cd release && sha256sum *.bin > SHA256SUMS)
 
       - uses: actions/upload-artifact@v4
         if: success() && (inputs.profile == 'all' || inputs.profile == matrix.profile)
         with:
-          name: marlin-e5p-${{ matrix.version }}-${{ matrix.profile }}-${{ matrix.optimization }}-${{ inputs.probe_port }}
+          name: marlin-e5p-${{ matrix.version }}-${{ matrix.profile }}-${{ matrix.optimization }}-${{ matrix.toolchain }}-${{ inputs.probe_port }}
           path: release/
           if-no-files-found: error
