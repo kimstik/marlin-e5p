@@ -93,12 +93,13 @@ if optimization == "os-lto":
         raise ValueError("Unexpected common build section")
     settings = settings.replace("build_flags        = -g3", "build_flags        = -flto -g3", 1)
     ini.write_text(settings)
-    # The framework supplies -Os; apply LTO to the final link as well.
-    linker = Path("build/marlin/buildroot/share/PlatformIO/scripts/ci_lto.py")
-    linker.write_text('Import("env")\nenv.Append(LINKFLAGS=["-flto"])\n')
-    settings = ini.read_text()
-    settings = settings.replace("extra_scripts      =\n", "extra_scripts      =\n  post:buildroot/share/PlatformIO/scripts/ci_lto.py\n", 1)
-    ini.write_text(settings)
+    # Alternative toolchains normalize link flags in their own post script.
+    if os.environ.get("BUILD_TOOLCHAIN", "stock") == "stock":
+        linker = Path("build/marlin/buildroot/share/PlatformIO/scripts/ci_lto.py")
+        linker.write_text('Import("env")\nenv.Append(LINKFLAGS=["-flto"])\n')
+        settings = ini.read_text()
+        settings = settings.replace("extra_scripts      =\n", "extra_scripts      =\n  post:buildroot/share/PlatformIO/scripts/ci_lto.py\n", 1)
+        ini.write_text(settings)
 
 toolchain = os.environ.get("BUILD_TOOLCHAIN", "stock")
 if toolchain not in ("stock", "gcc16", "clang"):

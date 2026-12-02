@@ -14,8 +14,9 @@ on:
         options: [dedicated, z-min]
         required: true
       probe_offset:
-        description: 'M851 offsets X,Y,Z (mm); unmeasured values require calibration'
+        description: 'M851 offsets X,Y,Z (mm); factory reset defaults, calibrate Z'
         type: string
+        default: '25.5,11.5,0'
         required: true
 
 permissions:
