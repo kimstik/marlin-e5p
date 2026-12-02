@@ -79,3 +79,14 @@ if version == "2.1.3":
         define("SHAPING_MIN_FREQ", "20.0")
         define("ADVANCE_K", "0")
 advanced.write_text(text)
+
+if version == "2.0.6":
+    # Adapt build tooling only: PlatformIO 6 removed PackageManager.parse_pkg_uri.
+    dependencies = Path("build/marlin/buildroot/share/PlatformIO/scripts/common-dependencies.py")
+    script = dependencies.read_text()
+    old_import = "from platformio.managers.package import PackageManager"
+    if script.count(old_import) != 1 or script.count("name, _, _ = PackageManager.parse_pkg_uri(dep)") != 5:
+        raise ValueError("Unexpected legacy dependency script")
+    script = script.replace(old_import, "from platformio.package.meta import PackageSpec")
+    script = script.replace("name, _, _ = PackageManager.parse_pkg_uri(dep)", "name = PackageSpec(dep).name")
+    dependencies.write_text(script)

@@ -36,8 +36,8 @@ jobs:
             source: 92076c65601de5fdfe0facf32dd60c57aab05747
             config: 7882f6eee4876d88a298286768449384fd562489
             environment: STM32F103RET6_creality
-            python: '3.8'
-            platformio: '4.3.4'
+            python: '3.10'
+            platformio: '6.1.18'
           - profile: conservative
             version: 2.1.3
             source: 1f3bcf236341b088251353026ab3757dd101e4d4
