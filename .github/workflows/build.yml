@@ -1,0 +1,111 @@
+name: Build Marlin
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Marlin version
+        type: choice
+        options: [all, 2.0.6, 2.0.9.7, 2.1.2.4, 2.1.3]
+        default: all
+      probe_port:
+        description: Probe signal connection (inspect wiring before selecting)
+        type: choice
+        options: [dedicated, z-min]
+        required: true
+      probe_offset:
+        description: 'Measured M851 offsets: X,Y,Z (mm)'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - version: 2.0.6
+            source: 92076c65601de5fdfe0facf32dd60c57aab05747
+            config: 7882f6eee4876d88a298286768449384fd562489
+            environment: STM32F103RET6_creality
+          - version: 2.0.9.7
+            source: 743d3100fa7b7cb00d2456652e2604f0c63c16f3
+            config: 67ede3cc20bbc727ea84d3b15ed23ad973435c86
+            environment: STM32F103RE_creality
+          - version: 2.1.2.4
+            source: fff0d703610199f1133ff1073ee21ef2269ebab7
+            config: 75d14e8b894f5649782274314fc6f9c4272deb9b
+            environment: STM32F103RE_creality
+          - version: 2.1.3
+            source: 1f3bcf236341b088251353026ab3757dd101e4d4
+            config: a586268619dcd11103ba7bba742eeed31401d131
+            environment: STM32F103RE_creality
+    steps:
+      - uses: actions/checkout@v4
+        if: inputs.version == 'all' || inputs.version == matrix.version
+
+      - uses: actions/checkout@v4
+        if: inputs.version == 'all' || inputs.version == matrix.version
+        with:
+          repository: MarlinFirmware/Marlin
+          ref: ${{ matrix.source }}
+          path: build/marlin
+
+      - uses: actions/checkout@v4
+        if: inputs.version == 'all' || inputs.version == matrix.version
+        with:
+          repository: MarlinFirmware/Configurations
+          ref: ${{ matrix.config }}
+          path: build/configurations
+
+      - uses: actions/setup-python@v5
+        if: inputs.version == 'all' || inputs.version == matrix.version
+        with:
+          python-version: '3.10'
+
+      - name: Prepare configuration
+        if: inputs.version == 'all' || inputs.version == matrix.version
+        env:
+          MARLIN_VERSION: ${{ matrix.version }}
+          PROBE_PORT: ${{ inputs.probe_port }}
+          PROBE_OFFSET: ${{ inputs.probe_offset }}
+        run: python .github/workflows/configure.py
+
+      - name: Install PlatformIO
+        if: inputs.version == 'all' || inputs.version == matrix.version
+        run: python -m pip install platformio==6.1.18
+
+      - name: Build firmware
+        if: inputs.version == 'all' || inputs.version == matrix.version
+        env:
+          BUILD_ENV: ${{ matrix.environment }}
+        run: nice -n 19 pio run --project-dir build/marlin -e "$BUILD_ENV" -j 2
+
+      - name: Collect firmware
+        if: inputs.version == 'all' || inputs.version == matrix.version
+        env:
+          BUILD_ENV: ${{ matrix.environment }}
+          MARLIN_VERSION: ${{ matrix.version }}
+          SOURCE_COMMIT: ${{ matrix.source }}
+          CONFIG_COMMIT: ${{ matrix.config }}
+          PROBE_PORT: ${{ inputs.probe_port }}
+          PROBE_OFFSET: ${{ inputs.probe_offset }}
+        run: |
+          mkdir -p release
+          cp build/marlin/.pio/build/"$BUILD_ENV"/*.bin release/
+          cp build/marlin/Marlin/Configuration*.h release/
+          printf '%s\n' "Marlin: $MARLIN_VERSION" "Source: $SOURCE_COMMIT" "Configurations: $CONFIG_COMMIT" "Environment: $BUILD_ENV" "Probe port: $PROBE_PORT" "Probe offset: $PROBE_OFFSET" 'Upstream build, not a reproduction of Creality firmware. Hardware validation required before flashing.' > release/build.txt
+          sha256sum release/*.bin > release/SHA256SUMS
+
+      - uses: actions/upload-artifact@v4
+        if: success() && (inputs.version == 'all' || inputs.version == matrix.version)
+        with:
+          name: marlin-e5p-${{ matrix.version }}-${{ inputs.probe_port }}
+          path: release/
+          if-no-files-found: error
