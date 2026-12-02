@@ -108,6 +108,15 @@ if toolchain != "stock":
     if version != "2.1.3":
         raise ValueError("Alternative compilers are only configured for 2.1.3")
     if toolchain == "clang":
+        # LLD does not recognize GNU ld's output-section READONLY attribute.
+        linker = Path("build/marlin/buildroot/share/PlatformIO/variants/MARLIN_F103Rx/ldscript.ld")
+        code = linker.read_text()
+        for section in ("preinit_array", "init_array", "fini_array"):
+            original = f".{section} (READONLY) :"
+            if code.count(original) != 1:
+                raise ValueError("Unexpected STM32 constructor section: " + section)
+            code = code.replace(original, f".{section} :")
+        linker.write_text(code)
         # Clang requires a tag before methods establish this type's linkage.
         header = target / "src/module/temperature.h"
         code = header.read_text()
