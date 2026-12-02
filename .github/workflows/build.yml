@@ -3,18 +3,18 @@ name: Build Marlin
 on:
   workflow_dispatch:
     inputs:
-      version:
-        description: Marlin version
+      profile:
+        description: Build profile
         type: choice
-        options: [all, 2.0.6, 2.0.9.7, 2.1.2.4, 2.1.3]
+        options: [all, baseline, conservative, enhanced]
         default: all
       probe_port:
-        description: Probe signal connection (inspect wiring before selecting)
+        description: Probe signal connection (verify wiring before flashing)
         type: choice
         options: [dedicated, z-min]
         required: true
       probe_offset:
-        description: 'Measured M851 offsets: X,Y,Z (mm)'
+        description: 'M851 offsets X,Y,Z (mm); unmeasured values require calibration'
         type: string
         required: true
 
@@ -23,6 +23,7 @@ permissions:
 
 jobs:
   build:
+    name: ${{ matrix.version }}-${{ matrix.profile }}
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     strategy:
@@ -30,68 +31,77 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - version: 2.0.6
+          - profile: baseline
+            version: 2.0.6
             source: 92076c65601de5fdfe0facf32dd60c57aab05747
             config: 7882f6eee4876d88a298286768449384fd562489
             environment: STM32F103RET6_creality
-          - version: 2.0.9.7
-            source: 743d3100fa7b7cb00d2456652e2604f0c63c16f3
-            config: 67ede3cc20bbc727ea84d3b15ed23ad973435c86
-            environment: STM32F103RE_creality
-          - version: 2.1.2.4
-            source: fff0d703610199f1133ff1073ee21ef2269ebab7
-            config: 75d14e8b894f5649782274314fc6f9c4272deb9b
-            environment: STM32F103RE_creality
-          - version: 2.1.3
+            python: '3.8'
+            platformio: '4.3.4'
+          - profile: conservative
+            version: 2.1.3
             source: 1f3bcf236341b088251353026ab3757dd101e4d4
             config: a586268619dcd11103ba7bba742eeed31401d131
             environment: STM32F103RE_creality
+            python: '3.10'
+            platformio: '6.1.18'
+          - profile: enhanced
+            version: 2.1.3
+            source: 1f3bcf236341b088251353026ab3757dd101e4d4
+            config: a586268619dcd11103ba7bba742eeed31401d131
+            environment: STM32F103RE_creality
+            python: '3.10'
+            platformio: '6.1.18'
     steps:
       - uses: actions/checkout@v4
-        if: inputs.version == 'all' || inputs.version == matrix.version
+        if: inputs.profile == 'all' || inputs.profile == matrix.profile
 
       - uses: actions/checkout@v4
-        if: inputs.version == 'all' || inputs.version == matrix.version
+        if: inputs.profile == 'all' || inputs.profile == matrix.profile
         with:
           repository: MarlinFirmware/Marlin
           ref: ${{ matrix.source }}
           path: build/marlin
 
       - uses: actions/checkout@v4
-        if: inputs.version == 'all' || inputs.version == matrix.version
+        if: inputs.profile == 'all' || inputs.profile == matrix.profile
         with:
           repository: MarlinFirmware/Configurations
           ref: ${{ matrix.config }}
           path: build/configurations
 
       - uses: actions/setup-python@v5
-        if: inputs.version == 'all' || inputs.version == matrix.version
+        if: inputs.profile == 'all' || inputs.profile == matrix.profile
         with:
-          python-version: '3.10'
+          python-version: ${{ matrix.python }}
 
       - name: Prepare configuration
-        if: inputs.version == 'all' || inputs.version == matrix.version
+        if: inputs.profile == 'all' || inputs.profile == matrix.profile
         env:
           MARLIN_VERSION: ${{ matrix.version }}
+          BUILD_PROFILE: ${{ matrix.profile }}
           PROBE_PORT: ${{ inputs.probe_port }}
           PROBE_OFFSET: ${{ inputs.probe_offset }}
         run: python .github/workflows/configure.py
 
       - name: Install PlatformIO
-        if: inputs.version == 'all' || inputs.version == matrix.version
-        run: python -m pip install platformio==6.1.18
+        if: inputs.profile == 'all' || inputs.profile == matrix.profile
+        env:
+          PIO_VERSION: ${{ matrix.platformio }}
+        run: python -m pip install "platformio==$PIO_VERSION"
 
       - name: Build firmware
-        if: inputs.version == 'all' || inputs.version == matrix.version
+        if: inputs.profile == 'all' || inputs.profile == matrix.profile
         env:
           BUILD_ENV: ${{ matrix.environment }}
         run: nice -n 19 pio run --project-dir build/marlin -e "$BUILD_ENV" -j 2
 
       - name: Collect firmware
-        if: inputs.version == 'all' || inputs.version == matrix.version
+        if: inputs.profile == 'all' || inputs.profile == matrix.profile
         env:
           BUILD_ENV: ${{ matrix.environment }}
           MARLIN_VERSION: ${{ matrix.version }}
+          BUILD_PROFILE: ${{ matrix.profile }}
           SOURCE_COMMIT: ${{ matrix.source }}
           CONFIG_COMMIT: ${{ matrix.config }}
           PROBE_PORT: ${{ inputs.probe_port }}
@@ -100,12 +110,12 @@ jobs:
           mkdir -p release
           cp build/marlin/.pio/build/"$BUILD_ENV"/*.bin release/
           cp build/marlin/Marlin/Configuration*.h release/
-          printf '%s\n' "Marlin: $MARLIN_VERSION" "Source: $SOURCE_COMMIT" "Configurations: $CONFIG_COMMIT" "Environment: $BUILD_ENV" "Probe port: $PROBE_PORT" "Probe offset: $PROBE_OFFSET" 'Upstream build, not a reproduction of Creality firmware. Hardware validation required before flashing.' > release/build.txt
-          sha256sum release/*.bin > release/SHA256SUMS
+          printf '%s\n' "Marlin: $MARLIN_VERSION" "Profile: $BUILD_PROFILE" "Source: $SOURCE_COMMIT" "Configurations: $CONFIG_COMMIT" "Environment: $BUILD_ENV" "Probe port: $PROBE_PORT" "Probe offset: $PROBE_OFFSET" 'Enhanced: Input Shaping X/Y and Linear Advance compiled in; M593 frequencies and M900 K default to 0 pending calibration.' 'Upstream build, not factory Creality firmware. Verify wiring and calibrate before printing.' > release/build.txt
+          (cd release && sha256sum *.bin > SHA256SUMS)
 
       - uses: actions/upload-artifact@v4
-        if: success() && (inputs.version == 'all' || inputs.version == matrix.version)
+        if: success() && (inputs.profile == 'all' || inputs.profile == matrix.profile)
         with:
-          name: marlin-e5p-${{ matrix.version }}-${{ inputs.probe_port }}
+          name: marlin-e5p-${{ matrix.version }}-${{ matrix.profile }}-${{ inputs.probe_port }}
           path: release/
           if-no-files-found: error

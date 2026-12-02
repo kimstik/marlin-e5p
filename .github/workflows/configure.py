@@ -5,6 +5,9 @@ import shutil
 
 
 version = os.environ["MARLIN_VERSION"]
+profile = os.environ["BUILD_PROFILE"]
+if (version, profile) not in (("2.0.6", "baseline"), ("2.1.3", "conservative"), ("2.1.3", "enhanced")):
+    raise ValueError("Unsupported version/profile combination")
 port = os.environ["PROBE_PORT"]
 offset = os.environ["PROBE_OFFSET"]
 if port not in ("dedicated", "z-min"):
@@ -51,10 +54,28 @@ else:
     define("Z_MIN_PROBE_PIN", enabled=False)
 define("NOZZLE_TO_PROBE_OFFSET", "{ " + offset.strip() + " }")
 define("FILAMENT_RUNOUT_SENSOR", enabled=False)
+# Keep the same cornering and heater control in all three profiles.
+define("CLASSIC_JERK", enabled=False)
+define("S_CURVE_ACCELERATION", enabled=False)
+define("PIDTEMP")
+if version != "2.0.6":
+    define("MPCTEMP", enabled=False)
 config.write_text(text)
 
 # Do not switch an unidentified probe output to 5 V.
 advanced = target / "Configuration_adv.h"
 text = advanced.read_text()
-text = re.sub(r"(?m)^([ \t]*)#define BLTOUCH_SET_5V_MODE\b[^\n]*", r"\1//#define BLTOUCH_SET_5V_MODE", text)
+define("BLTOUCH_SET_5V_MODE", enabled=False)
+define("LIN_ADVANCE", enabled=profile == "enhanced")
+if version == "2.1.3":
+    for name in ("INPUT_SHAPING_X", "INPUT_SHAPING_Y"):
+        define(name, enabled=profile == "enhanced")
+    for name in ("FT_MOTION", "INPUT_SHAPING_Z", "SMOOTH_LIN_ADVANCE", "NONLINEAR_EXTRUSION"):
+        define(name, enabled=False)
+    # Compile the controls, but do not invent material K or mechanical resonance.
+    if profile == "enhanced":
+        define("SHAPING_FREQ_X", "0")
+        define("SHAPING_FREQ_Y", "0")
+        define("SHAPING_MIN_FREQ", "20.0")
+        define("ADVANCE_K", "0")
 advanced.write_text(text)
