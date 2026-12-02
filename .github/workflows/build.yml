@@ -116,7 +116,7 @@ jobs:
           mkdir -p release
           cp build/marlin/.pio/build/"$BUILD_ENV"/*.bin release/
           cp build/marlin/Marlin/Configuration*.h release/
-          cp build/marlin/.pio/build/"$BUILD_ENV"/firmware.elf release/
+          cp build/marlin/.pio/build/"$BUILD_ENV"/*.elf release/
           cp build/compile.log release/
           find build/marlin/.pio/build/"$BUILD_ENV" -maxdepth 1 -name '*.map' -exec cp {} release/ \;
           printf '%s\n' "Marlin: $MARLIN_VERSION" "Profile: $BUILD_PROFILE" "Optimization: ${{ matrix.optimization }}" "Source: $SOURCE_COMMIT" "Configurations: $CONFIG_COMMIT" "Environment: $BUILD_ENV" "Probe port: $PROBE_PORT" "Probe offset: $PROBE_OFFSET" 'Enhanced: Input Shaping X/Y and Linear Advance compiled in; M593 frequencies and M900 K default to 0 pending calibration.' 'Upstream build, not factory Creality firmware. Verify wiring and calibrate before printing.' > release/build.txt
