@@ -115,6 +115,12 @@ if toolchain != "stock":
         if code.count(original) != 1:
             raise ValueError("Unexpected autotemp type definition")
         header.write_text(code.replace(original, "typedef struct autotemp_t {\n    autotemp_cfg_t cfg;"))
+        mesh = target / "src/gcode/bedlevel/G26.cpp"
+        code = mesh.read_text()
+        original = "typedef struct {\n  float extrusion_multiplier"
+        if code.count(original) != 1:
+            raise ValueError("Unexpected G26 helper type definition")
+        mesh.write_text(code.replace(original, "typedef struct g26_helper_t {\n  float extrusion_multiplier"))
         display = target / "src/lcd/dogm/marlinui_DOGM.cpp"
         code = display.read_text()
         original = 'char estr[calculateWidth(ftpl) + 3] = "\\0";'
