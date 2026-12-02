@@ -80,6 +80,26 @@ if version == "2.1.3":
         define("ADVANCE_K", "0")
 advanced.write_text(text)
 
+optimization = os.environ.get("BUILD_OPTIMIZATION", "os")
+if optimization not in ("os", "os-lto"):
+    raise ValueError("Unsupported optimization")
+if optimization == "os-lto":
+    if version != "2.1.3":
+        raise ValueError("LTO is only configured for 2.1.3")
+    ini = Path("build/marlin/platformio.ini")
+    settings = ini.read_text()
+    anchor = "[common]\n"
+    if settings.count(anchor) != 1:
+        raise ValueError("Unexpected common build section")
+    settings = settings.replace("build_flags        = -g3", "build_flags        = -flto -g3", 1)
+    ini.write_text(settings)
+    # The framework supplies -Os; apply LTO to the final link as well.
+    linker = Path("build/marlin/buildroot/share/PlatformIO/scripts/ci_lto.py")
+    linker.write_text('Import("env")\nenv.Append(LINKFLAGS=["-flto"])\n')
+    settings = ini.read_text()
+    settings = settings.replace("extra_scripts      =\n", "extra_scripts      =\n  post:buildroot/share/PlatformIO/scripts/ci_lto.py\n", 1)
+    ini.write_text(settings)
+
 if version == "2.0.6":
     # Adapt build tooling only: PlatformIO 6 removed PackageManager.parse_pkg_uri.
     dependencies = Path("build/marlin/buildroot/share/PlatformIO/scripts/common-dependencies.py")

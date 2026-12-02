@@ -23,15 +23,18 @@ permissions:
 
 jobs:
   build:
-    name: ${{ matrix.version }}-${{ matrix.profile }}
+    name: ${{ matrix.version }}-${{ matrix.profile }}-${{ matrix.optimization }}
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
+        optimization: [os, os-lto]
+        profile: [conservative, enhanced]
         include:
           - profile: baseline
+            optimization: os
             version: 2.0.6
             source: 92076c65601de5fdfe0facf32dd60c57aab05747
             config: 7882f6eee4876d88a298286768449384fd562489
@@ -80,6 +83,7 @@ jobs:
         env:
           MARLIN_VERSION: ${{ matrix.version }}
           BUILD_PROFILE: ${{ matrix.profile }}
+          BUILD_OPTIMIZATION: ${{ matrix.optimization }}
           PROBE_PORT: ${{ inputs.probe_port }}
           PROBE_OFFSET: ${{ inputs.probe_offset }}
         run: python .github/workflows/configure.py
@@ -94,7 +98,9 @@ jobs:
         if: inputs.profile == 'all' || inputs.profile == matrix.profile
         env:
           BUILD_ENV: ${{ matrix.environment }}
-        run: nice -n 19 pio run --project-dir build/marlin -e "$BUILD_ENV" -j 2
+        run: |
+          set -o pipefail
+          nice -n 19 pio run --project-dir build/marlin -e "$BUILD_ENV" -j 2 -v 2>&1 | tee build/compile.log
 
       - name: Collect firmware
         if: inputs.profile == 'all' || inputs.profile == matrix.profile
@@ -110,12 +116,15 @@ jobs:
           mkdir -p release
           cp build/marlin/.pio/build/"$BUILD_ENV"/*.bin release/
           cp build/marlin/Marlin/Configuration*.h release/
-          printf '%s\n' "Marlin: $MARLIN_VERSION" "Profile: $BUILD_PROFILE" "Source: $SOURCE_COMMIT" "Configurations: $CONFIG_COMMIT" "Environment: $BUILD_ENV" "Probe port: $PROBE_PORT" "Probe offset: $PROBE_OFFSET" 'Enhanced: Input Shaping X/Y and Linear Advance compiled in; M593 frequencies and M900 K default to 0 pending calibration.' 'Upstream build, not factory Creality firmware. Verify wiring and calibrate before printing.' > release/build.txt
+          cp build/marlin/.pio/build/"$BUILD_ENV"/firmware.elf release/
+          cp build/compile.log release/
+          find build/marlin/.pio/build/"$BUILD_ENV" -maxdepth 1 -name '*.map' -exec cp {} release/ \;
+          printf '%s\n' "Marlin: $MARLIN_VERSION" "Profile: $BUILD_PROFILE" "Optimization: ${{ matrix.optimization }}" "Source: $SOURCE_COMMIT" "Configurations: $CONFIG_COMMIT" "Environment: $BUILD_ENV" "Probe port: $PROBE_PORT" "Probe offset: $PROBE_OFFSET" 'Enhanced: Input Shaping X/Y and Linear Advance compiled in; M593 frequencies and M900 K default to 0 pending calibration.' 'Upstream build, not factory Creality firmware. Verify wiring and calibrate before printing.' > release/build.txt
           (cd release && sha256sum *.bin > SHA256SUMS)
 
       - uses: actions/upload-artifact@v4
         if: success() && (inputs.profile == 'all' || inputs.profile == matrix.profile)
         with:
-          name: marlin-e5p-${{ matrix.version }}-${{ matrix.profile }}-${{ inputs.probe_port }}
+          name: marlin-e5p-${{ matrix.version }}-${{ matrix.profile }}-${{ matrix.optimization }}-${{ inputs.probe_port }}
           path: release/
           if-no-files-found: error
