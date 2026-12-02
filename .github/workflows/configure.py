@@ -90,3 +90,9 @@ if version == "2.0.6":
     script = script.replace(old_import, "from platformio.package.meta import PackageSpec")
     script = script.replace("name, _, _ = PackageManager.parse_pkg_uri(dep)", "name = PackageSpec(dep).name")
     dependencies.write_text(script)
+    creality = dependencies.with_name("creality.py")
+    script = creality.read_text()
+    old_loop = "for define in env['CPPDEFINES']:"
+    if script.count(old_loop) != 1:
+        raise ValueError("Unexpected legacy Creality build script")
+    creality.write_text(script.replace(old_loop, "for define in list(env['CPPDEFINES']):"))
