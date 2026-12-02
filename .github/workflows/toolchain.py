@@ -64,6 +64,10 @@ def clean_flags(flags, link=False):
                 continue
             if link and text in ("-nostdlib", "-nodefaultlibs"):
                 continue
+            # LLD ignores --default-script when the framework also supplies -T.
+            if link and text == "-Wl,--default-script":
+                result.append("-Wl,--script")
+                continue
         result.append(flag)
     return result
 
