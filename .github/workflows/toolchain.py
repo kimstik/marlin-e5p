@@ -68,10 +68,13 @@ def configure(build_env):
         return
     configured.add(id(build_env))
     build_env.Replace(**tools)
+    if selection == "gcc16":
+        # crosstool-ng nano.specs reads it; the driver left it unset in CI.
+        build_env["ENV"]["GCC_EXEC_PREFIX"] = str(root / "lib" / "gcc") + "/"
     for key in ("CCFLAGS", "CFLAGS", "CXXFLAGS", "ASFLAGS", "ASPPFLAGS", "LINKFLAGS"):
         build_env.Replace(**{key: clean_flags(build_env.Flatten(build_env.get(key, [])), key == "LINKFLAGS")})
     if clang:
-        target = ["--target=arm-none-eabi", "-mcpu=cortex-m3", "-mthumb", "-mfpu=none", "-mfloat-abi=soft", "--config=newlib-nano.cfg"]
+        target = ["--target=arm-none-eabi", "-mcpu=cortex-m3", "-mthumb", "-mfpu=none", "-mfloat-abi=soft", "--config=newlib-nano.cfg", "-fgnuc-version=12.3.0"]
         build_env.AppendUnique(CCFLAGS=target, ASFLAGS=target, LINKFLAGS=target + ["-fno-exceptions", "-fno-rtti", "-nostartfiles", "-fuse-ld=lld"])
         # Keep the STM32 startup and syscalls; the driver supplies compiler-rt and libc++.
         libraries = [lib for lib in build_env.Flatten(build_env.get("LIBS", [])) if str(lib) not in ("gcc", "stdc++")]
