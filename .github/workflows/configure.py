@@ -115,6 +115,23 @@ if toolchain != "stock":
         if code.count(original) != 1:
             raise ValueError("Unexpected autotemp type definition")
         header.write_text(code.replace(original, "typedef struct autotemp_t {\n    autotemp_cfg_t cfg;"))
+        timers = target / "src/HAL/STM32/timers.cpp"
+        code = timers.read_text()
+        anchor = "static constexpr struct {uintptr_t base_address; int timer_number;} stm32_timer_map[]"
+        if code.count(anchor) != 1:
+            raise ValueError("Unexpected STM32 timer conflict table")
+        # The conflict checker only needs numeric addresses, not peripheral pointers.
+        # Temporarily use CMSIS integer bases so Clang can evaluate the static_assert.
+        prefix, suffix = [], []
+        for number in range(1, 23):
+            name = f"TIM{number}"
+            prefix.append(f'#ifdef {name}_BASE\n#pragma push_macro("{name}")\n#undef {name}\n#define {name} {name}_BASE\n#endif\n')
+            suffix.append(f'#ifdef {name}_BASE\n#pragma pop_macro("{name}")\n#endif\n')
+        code = code.replace(anchor, "".join(prefix) + anchor)
+        ending = "#endif // HAL_STM32"
+        if code.count(ending) != 1:
+            raise ValueError("Unexpected STM32 timer file ending")
+        timers.write_text(code.replace(ending, "".join(suffix) + ending))
         mesh = target / "src/gcode/bedlevel/G26.cpp"
         code = mesh.read_text()
         original = "typedef struct {\n  float extrusion_multiplier"
