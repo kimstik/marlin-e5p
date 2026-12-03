@@ -81,7 +81,7 @@ if version == "2.1.3":
 advanced.write_text(text)
 
 optimization = os.environ.get("BUILD_OPTIMIZATION", "os")
-if optimization not in ("os", "os-lto"):
+if optimization not in ("os", "os-lto", "o2", "o2-fastmath"):
     raise ValueError("Unsupported optimization")
 if optimization == "os-lto":
     if version != "2.1.3":
@@ -104,7 +104,7 @@ if optimization == "os-lto":
 toolchain = os.environ.get("BUILD_TOOLCHAIN", "stock")
 if toolchain not in ("stock", "gcc16", "clang"):
     raise ValueError("Unsupported toolchain")
-if toolchain != "stock":
+if toolchain != "stock" or optimization.startswith("o2"):
     if version != "2.1.3":
         raise ValueError("Alternative compilers are only configured for 2.1.3")
     if toolchain == "clang":

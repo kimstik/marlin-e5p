@@ -9,7 +9,7 @@ selection = os.environ.get("BUILD_TOOLCHAIN", "stock")
 optimization = os.environ.get("BUILD_OPTIMIZATION", "os")
 if selection not in ("stock", "gcc16", "clang"):
     raise ValueError("Unsupported BUILD_TOOLCHAIN: " + selection)
-if optimization not in ("os", "os-lto"):
+if optimization not in ("os", "os-lto", "o2", "o2-fastmath"):
     raise ValueError("Unsupported BUILD_OPTIMIZATION: " + optimization)
 
 clang = selection == "clang"
@@ -51,6 +51,8 @@ def clean_flags(flags, link=False):
             skip = False
             continue
         text = str(flag)
+        if re.fullmatch(r"-O(?:[0-3sgz]|fast)", text) or text in ("-ffast-math", "-fno-fast-math"):
+            continue
         if text == "-flto" or text.startswith("-flto=") or text == "-fno-lto":
             continue
         if clang:
@@ -89,6 +91,10 @@ def configure(build_env):
         libraries = [lib for lib in build_env.Flatten(build_env.get("LIBS", [])) if str(lib) not in ("gcc", "stdc++")]
         build_env.Replace(LIBS=libraries)
         build_env.AppendUnique(LIBS=["nosys"])
+    level = "-O2" if optimization.startswith("o2") else "-Os"
+    build_env.AppendUnique(CCFLAGS=[level], LINKFLAGS=[level])
+    if optimization == "o2-fastmath":
+        build_env.AppendUnique(CCFLAGS=["-ffast-math"], LINKFLAGS=["-ffast-math"])
     if optimization == "os-lto":
         build_env.AppendUnique(CCFLAGS=["-flto"], LINKFLAGS=["-flto"])
 
