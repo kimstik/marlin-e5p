@@ -81,7 +81,7 @@ if version == "2.1.3":
 advanced.write_text(text)
 
 optimization = os.environ.get("BUILD_OPTIMIZATION", "os")
-if optimization not in ("os", "os-lto", "o2", "o2-fastmath", "o3", "o3-pta", "o3-unroll"):
+if optimization not in ("os", "os-lto", "o2", "o2-fastmath", "o2-lto", "o3-lto", "o3-pta-lto", "o3-unroll-lto"):
     raise ValueError("Unsupported optimization")
 if optimization == "os-lto":
     if version != "2.1.3":

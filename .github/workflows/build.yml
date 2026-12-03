@@ -59,13 +59,13 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix:
-        optimization: [os, os-lto, o2, o3]
+        optimization: [os, os-lto, o2-lto, o3-lto]
         toolchain: [stock, gcc16, clang]
         profile: [conservative, enhanced]
         include:
           - profile: enhanced
             toolchain: gcc16
-            optimization: o3-pta
+            optimization: o3-pta-lto
             version: 2.1.3
             source: 1f3bcf236341b088251353026ab3757dd101e4d4
             config: a586268619dcd11103ba7bba742eeed31401d131
@@ -74,7 +74,7 @@ jobs:
             platformio: '6.1.18'
           - profile: enhanced
             toolchain: gcc16
-            optimization: o3-unroll
+            optimization: o3-unroll-lto
             version: 2.1.3
             source: 1f3bcf236341b088251353026ab3757dd101e4d4
             config: a586268619dcd11103ba7bba742eeed31401d131

@@ -9,7 +9,7 @@ selection = os.environ.get("BUILD_TOOLCHAIN", "stock")
 optimization = os.environ.get("BUILD_OPTIMIZATION", "os")
 if selection not in ("stock", "gcc16", "clang"):
     raise ValueError("Unsupported BUILD_TOOLCHAIN: " + selection)
-if optimization not in ("os", "os-lto", "o2", "o2-fastmath", "o3", "o3-pta", "o3-unroll"):
+if optimization not in ("os", "os-lto", "o2", "o2-fastmath", "o2-lto", "o3-lto", "o3-pta-lto", "o3-unroll-lto"):
     raise ValueError("Unsupported BUILD_OPTIMIZATION: " + optimization)
 
 clang = selection == "clang"
@@ -93,15 +93,15 @@ def configure(build_env):
         build_env.AppendUnique(LIBS=["nosys"])
     level = "-O3" if optimization.startswith("o3") else "-O2" if optimization.startswith("o2") else "-Os"
     build_env.AppendUnique(CCFLAGS=[level], LINKFLAGS=[level])
-    if optimization == "o3-pta":
+    if optimization == "o3-pta-lto":
         if selection != "gcc16":
             raise ValueError("IPA-PTA comparison requires GCC 16.2")
         build_env.AppendUnique(CCFLAGS=["-fipa-pta"], LINKFLAGS=["-fipa-pta"])
-    if optimization == "o3-unroll":
+    if optimization == "o3-unroll-lto":
         build_env.AppendUnique(CCFLAGS=["-funroll-loops"], LINKFLAGS=["-funroll-loops"])
     if optimization == "o2-fastmath":
         build_env.AppendUnique(CCFLAGS=["-ffast-math"], LINKFLAGS=["-ffast-math"])
-    if optimization == "os-lto":
+    if optimization.endswith("-lto"):
         build_env.AppendUnique(CCFLAGS=["-flto"], LINKFLAGS=["-flto"])
 
 
