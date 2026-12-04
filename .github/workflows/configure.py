@@ -102,7 +102,7 @@ if optimization == "os-lto":
         ini.write_text(settings)
 
 toolchain = os.environ.get("BUILD_TOOLCHAIN", "stock")
-if toolchain not in ("stock", "gcc16", "clang"):
+if toolchain not in ("stock", "gcc", "clang"):
     raise ValueError("Unsupported toolchain")
 if toolchain != "stock" or optimization.startswith(("o2", "o3")):
     if version != "2.1.3":

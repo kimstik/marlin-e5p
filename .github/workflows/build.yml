@@ -18,13 +18,18 @@ on:
         type: string
         default: '25.5,11.5,0'
         required: true
+      gcc_version:
+        description: 'GCC release for the gcc toolchain; must be bundled with crosstool-ng 1.29.0 (see gcc.sh)'
+        type: string
+        default: '16.2.0'
+        required: true
 
 permissions:
   contents: read
 
 jobs:
-  gcc16:
-    name: Build ARM GCC 16.2 toolchain
+  gcc:
+    name: Build ARM GCC ${{ inputs.gcc_version }} toolchain
     if: inputs.profile != 'baseline'
     runs-on: ubuntu-22.04
     timeout-minutes: 180
@@ -33,26 +38,28 @@ jobs:
       - uses: actions/cache@v4
         id: cache
         with:
-          path: build/toolchains/gcc16
-          key: arm-gcc16.2-ctng1.29-cortexm3-nano-v1
+          path: build/toolchains/gcc
+          key: arm-gcc${{ inputs.gcc_version }}-cortexm3-nano-${{ hashFiles('.github/workflows/gcc.sh') }}
       - name: Install toolchain build dependencies
         if: steps.cache.outputs.cache-hit != 'true'
         run: sudo apt-get update && sudo apt-get install -y autoconf automake bison flex gawk help2man libncurses-dev libtool-bin texinfo unzip wget xz-utils
       - name: Build toolchain
         if: steps.cache.outputs.cache-hit != 'true'
-        run: bash .github/workflows/gcc16.sh
+        env:
+          GCC_VERSION: ${{ inputs.gcc_version }}
+        run: bash .github/workflows/gcc.sh
       - name: Package toolchain with permissions and symlinks
-        run: tar -cJf build/gcc16.tar.xz -C build/toolchains gcc16
+        run: tar -cJf build/gcc.tar.xz -C build/toolchains gcc
       - uses: actions/upload-artifact@v4
         with:
-          name: arm-gcc16-toolchain
-          path: build/gcc16.tar.xz
+          name: arm-gcc-toolchain
+          path: build/gcc.tar.xz
           retention-days: 7
 
   build:
-    needs: gcc16
+    needs: gcc
     if: always() && !cancelled()
-    name: ${{ matrix.version }}-${{ matrix.profile }}-${{ matrix.optimization }}-${{ matrix.toolchain }}
+    name: ${{ matrix.version }}-${{ matrix.profile }}-${{ matrix.optimization }}-${{ matrix.toolchain == 'gcc' && format('gcc{0}', inputs.gcc_version) || matrix.toolchain }}
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     strategy:
@@ -60,11 +67,11 @@ jobs:
       max-parallel: 2
       matrix:
         optimization: [os, os-lto, o2-lto, o3-lto]
-        toolchain: [stock, gcc16, clang]
+        toolchain: [stock, gcc, clang]
         profile: [conservative, enhanced]
         include:
           - profile: enhanced
-            toolchain: gcc16
+            toolchain: gcc
             optimization: o3-pta-lto
             version: 2.1.3
             source: 1f3bcf236341b088251353026ab3757dd101e4d4
@@ -73,7 +80,7 @@ jobs:
             python: '3.10'
             platformio: '6.1.18'
           - profile: enhanced
-            toolchain: gcc16
+            toolchain: gcc
             optimization: o3-unroll-lto
             version: 2.1.3
             source: 1f3bcf236341b088251353026ab3757dd101e4d4
@@ -128,14 +135,14 @@ jobs:
           python-version: ${{ matrix.python }}
 
       - uses: actions/download-artifact@v4
-        if: matrix.toolchain == 'gcc16' && (inputs.profile == 'all' || inputs.profile == matrix.profile)
+        if: matrix.toolchain == 'gcc' && (inputs.profile == 'all' || inputs.profile == matrix.profile)
         with:
-          name: arm-gcc16-toolchain
+          name: arm-gcc-toolchain
           path: build/downloads
 
       - name: Extract GCC toolchain
-        if: matrix.toolchain == 'gcc16' && (inputs.profile == 'all' || inputs.profile == matrix.profile)
-        run: mkdir -p build/toolchains && tar -xJf build/downloads/gcc16.tar.xz -C build/toolchains
+        if: matrix.toolchain == 'gcc' && (inputs.profile == 'all' || inputs.profile == matrix.profile)
+        run: mkdir -p build/toolchains && tar -xJf build/downloads/gcc.tar.xz -C build/toolchains
 
       - name: Install embedded LLVM
         if: matrix.toolchain == 'clang' && (inputs.profile == 'all' || inputs.profile == matrix.profile)
@@ -197,12 +204,12 @@ jobs:
           "$objdump" -d -C "$elf" > release/disassembly.txt
           "$nm" -S --size-sort -C "$elf" > release/symbols.txt
           find build/marlin/.pio/build/"$BUILD_ENV" -maxdepth 1 -name '*.map' -exec cp {} release/ \;
-          printf '%s\n' "Marlin: $MARLIN_VERSION" "Profile: $BUILD_PROFILE" "Optimization: ${{ matrix.optimization }}" "Toolchain: ${{ matrix.toolchain }}" "Source: $SOURCE_COMMIT" "Configurations: $CONFIG_COMMIT" "Environment: $BUILD_ENV" "Probe port: $PROBE_PORT" "Probe offset: $PROBE_OFFSET" 'Enhanced: Input Shaping X/Y and Linear Advance compiled in; M593 frequencies and M900 K default to 0 pending calibration.' 'Upstream build, not factory Creality firmware. Verify wiring and calibrate before printing.' > release/build.txt
+          printf '%s\n' "Marlin: $MARLIN_VERSION" "Profile: $BUILD_PROFILE" "Optimization: ${{ matrix.optimization }}" "Toolchain: ${{ matrix.toolchain == 'gcc' && format('gcc{0}', inputs.gcc_version) || matrix.toolchain }}" "Source: $SOURCE_COMMIT" "Configurations: $CONFIG_COMMIT" "Environment: $BUILD_ENV" "Probe port: $PROBE_PORT" "Probe offset: $PROBE_OFFSET" 'Enhanced: Input Shaping X/Y and Linear Advance compiled in; M593 frequencies and M900 K default to 0 pending calibration.' 'Upstream build, not factory Creality firmware. Verify wiring and calibrate before printing.' > release/build.txt
           (cd release && sha256sum *.bin > SHA256SUMS)
 
       - uses: actions/upload-artifact@v4
         if: success() && (inputs.profile == 'all' || inputs.profile == matrix.profile)
         with:
-          name: marlin-e5p-${{ matrix.version }}-${{ matrix.profile }}-${{ matrix.optimization }}-${{ matrix.toolchain }}-${{ inputs.probe_port }}
+          name: marlin-e5p-${{ matrix.version }}-${{ matrix.profile }}-${{ matrix.optimization }}-${{ matrix.toolchain == 'gcc' && format('gcc{0}', inputs.gcc_version) || matrix.toolchain }}-${{ inputs.probe_port }}
           path: release/
           if-no-files-found: error

@@ -7,7 +7,7 @@ Import("env")
 
 selection = os.environ.get("BUILD_TOOLCHAIN", "stock")
 optimization = os.environ.get("BUILD_OPTIMIZATION", "os")
-if selection not in ("stock", "gcc16", "clang"):
+if selection not in ("stock", "gcc", "clang"):
     raise ValueError("Unsupported BUILD_TOOLCHAIN: " + selection)
 if optimization not in ("os", "os-lto", "o2", "o2-fastmath", "o2-lto", "o3-lto", "o3-pta-lto", "o3-unroll-lto"):
     raise ValueError("Unsupported BUILD_OPTIMIZATION: " + optimization)
@@ -30,7 +30,7 @@ if selection != "stock":
     for executable in set(tools.values()):
         if not Path(executable).is_file():
             raise FileNotFoundError(executable)
-    if selection == "gcc16":
+    if selection == "gcc":
         # Resolve nano.specs paths without overriding GCC's internal program search.
         specs = Path(subprocess.check_output([tools["CC"], "-print-file-name=nano.specs"], text=True).strip())
         contents = specs.read_text()
@@ -94,8 +94,8 @@ def configure(build_env):
     level = "-O3" if optimization.startswith("o3") else "-O2" if optimization.startswith("o2") else "-Os"
     build_env.AppendUnique(CCFLAGS=[level], LINKFLAGS=[level])
     if optimization == "o3-pta-lto":
-        if selection != "gcc16":
-            raise ValueError("IPA-PTA comparison requires GCC 16.2")
+        if selection != "gcc":
+            raise ValueError("IPA-PTA comparison requires the GCC toolchain")
         build_env.AppendUnique(CCFLAGS=["-fipa-pta"], LINKFLAGS=["-fipa-pta"])
     if optimization == "o3-unroll-lto":
         build_env.AppendUnique(CCFLAGS=["-funroll-loops"], LINKFLAGS=["-funroll-loops"])
