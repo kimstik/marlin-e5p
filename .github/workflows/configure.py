@@ -116,6 +116,11 @@ if toolchain != "stock" or optimization.startswith(("o2", "o3")):
             if code.count(original) != 1:
                 raise ValueError("Unexpected STM32 constructor section: " + section)
             code = code.replace(original, f".{section} :")
+        # LLD emits the reservation-only heap/stack section as PROGBITS; objcopy then pads the .bin up to RAM (400 MB).
+        original = "._user_heap_stack :"
+        if code.count(original) != 1:
+            raise ValueError("Unexpected STM32 heap/stack section")
+        code = code.replace(original, "._user_heap_stack (NOLOAD) :")
         linker.write_text(code)
         # Clang requires a tag before methods establish this type's linkage.
         header = target / "src/module/temperature.h"

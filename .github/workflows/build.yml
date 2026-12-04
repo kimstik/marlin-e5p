@@ -195,6 +195,9 @@ jobs:
         run: |
           mkdir -p release
           cp build/marlin/.pio/build/"$BUILD_ENV"/*.bin release/
+          # Creality bootloader erases only 0x08007000-0x0807CFFF and does not bound the file size.
+          size=$(stat -c %s release/*.bin)
+          if [ "$size" -gt 483328 ]; then echo "::error::firmware .bin is $size bytes, bootloader erase area is 483328"; exit 1; fi
           cp build/marlin/Marlin/Configuration*.h release/
           cp build/marlin/.pio/build/"$BUILD_ENV"/*.elf release/
           cp build/compile.log release/
